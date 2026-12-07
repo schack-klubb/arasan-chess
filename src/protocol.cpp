@@ -2238,7 +2238,27 @@ bool Protocol::do_command(const std::string &cmd, Board &board) {
                 std::cout << ",\"threats\":"; emitSides(report.threats);
                 std::cout << ",\"pawns\":"; emitSides(report.pawns);
                 std::cout << ",\"total\":"; emitSides(report.total);
-                std::cout << "}}" << std::endl;
+                std::cout << "},\\"features\\":[";
+                for (std::size_t i = 0; i < report.features.size(); ++i) {
+                    const auto &feature = report.features[i];
+                    if (i) std::cout << ',';
+                    std::cout << "{\\"type\\":\\"" << feature.type
+                              << "\\",\\"side\\":\\""
+                              << (feature.side == White ? "white" : "black")
+                              << "\\",\\"square\\":";
+                    if (feature.square == InvalidSquare) {
+                        std::cout << "null";
+                    } else {
+                        std::cout << "\\"" << SquareImage(feature.square) << "\\"";
+                    }
+                    std::cout << ",\\"defenders\\":";
+                    if (feature.defenders < 0) std::cout << "null";
+                    else std::cout << feature.defenders;
+                    std::cout << ",\\"contribution\\":";
+                    emitScores(feature.contribution);
+                    std::cout << '}';
+                }
+                std::cout << "]}" << std::endl;
             }
         }
     }
