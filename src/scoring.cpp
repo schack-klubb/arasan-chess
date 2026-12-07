@@ -862,8 +862,15 @@ void Scoring::positionalScore(const Board &board,
                               const KingPawnHashEntry &oppKPEntry,
                               AttackInfo &ai,
                               Scores &scores,
-                              Scores &opp_scores) {
+                              Scores &opp_scores,
+                              std::vector<PositionalFeature> *features) {
 
+   auto record = [&](const char *type, Square square, int defenders,
+                     score_t mid, score_t end, score_t any) {
+      if (features) {
+         features->push_back({type, side, square, defenders, {mid, end, any}});
+      }
+   };
 
    const ColorType oside = OppositeColor(side);
    const PawnHashEntry::PawnData &ourPawnData = pawnEntry.pawnData(side);
@@ -935,12 +942,15 @@ void Scoring::positionalScore(const Board &board,
             std::cout << "knight moblility =" << mobl << std::endl;
 #endif
             scores.any += mobl;
+            record("knight_mobility", sq, -1, 0, 0, mobl);
             if (outpost(board,sq,side)) {
                auto defenders = std::min<int>(1,outpost_defenders(board,sq,side));
                score_t outpost_score_mid = Params::KNIGHT_OUTPOST[Midgame][defenders];
                scores.mid += outpost_score_mid;
                score_t outpost_score_end = Params::KNIGHT_OUTPOST[Endgame][defenders];
                scores.end += outpost_score_end;
+               record("knight_outpost", sq, defenders, outpost_score_mid,
+                      outpost_score_end, 0);
 #ifdef EVAL_DEBUG
                std::cout << "knight outpost (defenders=" <<
                    defenders << "): score (" << outpost_score_mid << ',' <<
@@ -993,6 +1003,8 @@ void Scoring::positionalScore(const Board &board,
                scores.mid += outpost_score_mid;
                score_t outpost_score_end = Params::BISHOP_OUTPOST[Endgame][defenders];
                scores.end += outpost_score_end;
+               record("bishop_outpost", sq, defenders, outpost_score_mid,
+                      outpost_score_end, 0);
 #ifdef EVAL_DEBUG
                std::cout << "bishop outpost (defenders=" <<
                    defenders << "): score (" << outpost_score_mid << ',' <<
@@ -1009,6 +1021,7 @@ void Scoring::positionalScore(const Board &board,
             std::cout << "bishop mobility (" << SquareImage(sq) << "): " << mobl << std::endl;
 #endif
             scores.any += mobl;
+            record("bishop_mobility", sq, -1, 0, 0, mobl);
             break;
          }
 
@@ -1042,12 +1055,17 @@ void Scoring::positionalScore(const Board &board,
             if (FileOpen(board, file)) {
                scores.mid += PARAM(ROOK_ON_OPEN_FILE_MID);
                scores.end += PARAM(ROOK_ON_OPEN_FILE_END);
+               record("rook_open_file", sq, -1, PARAM(ROOK_ON_OPEN_FILE_MID),
+                      PARAM(ROOK_ON_OPEN_FILE_END), 0);
             }
 
             Bitboard rattacks2(board.rookAttacks(sq, side));
             const int mobl = Bitboard(rattacks2 &~board.allOccupied &~ourPawnData.opponent_pawn_attacks).bitCount();
             scores.mid += PARAM(ROOK_MOBILITY)[Midgame][mobl];
             scores.end += PARAM(ROOK_MOBILITY)[Endgame][mobl];
+            record("rook_mobility", sq, -1,
+                   PARAM(ROOK_MOBILITY)[Midgame][mobl],
+                   PARAM(ROOK_MOBILITY)[Endgame][mobl], 0);
 #ifdef EVAL_DEBUG
             std::cout << "rook mobility: (" << PARAM(ROOK_MOBILITY)[Midgame][mobl] <<
                ", " << PARAM(ROOK_MOBILITY)[Endgame][mobl] << ")" << std::endl;
@@ -1135,6 +1153,9 @@ void Scoring::positionalScore(const Board &board,
             qmobl = std::min<int>(23,qmobl);
             scores.mid += PARAM(QUEEN_MOBILITY)[Midgame][qmobl];
             scores.end += PARAM(QUEEN_MOBILITY)[Endgame][qmobl];
+            record("queen_mobility", sq, -1,
+                   PARAM(QUEEN_MOBILITY)[Midgame][qmobl],
+                   PARAM(QUEEN_MOBILITY)[Endgame][qmobl], 0);
 #ifdef EVAL_DEBUG
             std::cout << "queen mobility (" <<
                PARAM(QUEEN_MOBILITY)[Midgame][qmobl] << ", " <<
@@ -1176,6 +1197,8 @@ void Scoring::positionalScore(const Board &board,
       // Bishop pair bonus, higher bonus in endgame
       scores.mid += PARAM(BISHOP_PAIR_MID);
       scores.end += PARAM(BISHOP_PAIR_END);
+      record("bishop_pair", InvalidSquare, -1, PARAM(BISHOP_PAIR_MID),
+             PARAM(BISHOP_PAIR_END), 0);
 #ifdef EVAL_DEBUG
       std::cout << "bishop pair (" << ColorImage(side) << "): (" <<
          scores.mid - tmp.mid << ", " << scores.end - tmp.end << ")" << std::endl;
@@ -1753,10 +1776,10 @@ score_t Scoring::evalu8(const Board &board, bool useCache, EvaluationReport *rep
        // compute positional scores
        positionalScore<White>(board, pawnEntry, whiteKPEntry, blackKPEntry,
                               ai,
-                              wScores, bScores);
+                              wScores, bScores, report ? &report->features : nullptr);
        positionalScore<Black>(board, pawnEntry, blackKPEntry, whiteKPEntry,
                               ai,
-                              bScores, wScores);
+                              bScores, wScores, report ? &report->features : nullptr);
        if (report) capture(report->positional);
        // now that we have attack info, calculate threat scores
        threatScore<White>(board, ai, wScores);
