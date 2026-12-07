@@ -16,6 +16,7 @@ struct NodeInfo;
 #endif
 
 #include <iostream>
+#include <vector>
 
 class Scoring
 {
@@ -45,7 +46,19 @@ class Scoring
       EvalScores black;
     };
 
+    // Individual facts recorded at the exact scoring site. A feature's
+    // contribution is already included in the stage totals; do not sum it
+    // a second time. Square is InvalidSquare for non-piece features.
+    struct PositionalFeature {
+      const char *type;
+      ColorType side;
+      Square square;
+      int defenders;
+      EvalScores contribution;
+    };
+
     struct EvaluationReport {
+      std::vector<PositionalFeature> features;
       EvalSides material;
       EvalSides endgame;
       EvalSides positional;
@@ -245,7 +258,8 @@ class Scoring
                             const KingPawnHashEntry &oppKPEntry,
                             AttackInfo &ai,
                             Scores &scores,
-                            Scores &oppScores);
+                            Scores &oppScores,
+                            std::vector<PositionalFeature> *features);
 
     template <ColorType side>
         static bool theoreticalDraw(const Board &board);
