@@ -16,6 +16,7 @@ struct NodeInfo;
 #endif
 
 #include <iostream>
+#include <vector>
 
 class Scoring
 {
@@ -33,8 +34,44 @@ class Scoring
 
     ~Scoring();
 
-    // evaluate "board" from the perspective of the side to move.
-    score_t evalu8( const Board &board, bool useCache = true );
+    // Raw Arasan scoring units (NOT centipawns).
+    struct EvalScores {
+      score_t mid = 0;
+      score_t end = 0;
+      score_t any = 0;
+    };
+
+    struct EvalSides {
+      EvalScores white;
+      EvalScores black;
+    };
+
+    // Individual facts recorded at the exact scoring site. A feature's
+    // contribution is already included in the stage totals; do not sum it
+    // a second time. Square is InvalidSquare for non-piece features.
+    struct PositionalFeature {
+      const char *type;
+      ColorType side;
+      Square square;
+      int defenders;
+      EvalScores contribution;
+    };
+
+    struct EvaluationReport {
+      std::vector<PositionalFeature> features;
+      EvalSides material;
+      EvalSides endgame;
+      EvalSides positional;
+      EvalSides threats;
+      EvalSides pawns;
+      EvalSides total;
+      score_t finalScore = 0; // Side-to-move perspective
+      bool fromBitbase = false;
+    };
+
+    // Passing a report records contributions without changing evaluation.
+    score_t evalu8( const Board &board, bool useCache = true,
+                    EvaluationReport *report = nullptr );
 
 #ifdef NNUE
     // evaluate using the nnue. If set the node pointer is used to
@@ -221,7 +258,8 @@ class Scoring
                             const KingPawnHashEntry &oppKPEntry,
                             AttackInfo &ai,
                             Scores &scores,
-                            Scores &oppScores);
+                            Scores &oppScores,
+                            std::vector<PositionalFeature> *features);
 
     template <ColorType side>
         static bool theoreticalDraw(const Board &board);
