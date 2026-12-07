@@ -84,6 +84,48 @@ class EvaluationJSONTest(unittest.TestCase):
                             f"{name}: {side} {phase}",
                         )
 
+    def test_positional_features(self):
+        starting = evaluate(POSITIONS["starting"])["features"]
+        pairs = [feature for feature in starting if feature["type"] == "bishop_pair"]
+        self.assertEqual({feature["side"] for feature in pairs}, {"white", "black"})
+        self.assertTrue(all(feature["square"] is None for feature in pairs))
+
+        outpost_fen = "4k3/p6p/8/3N4/2P5/8/P6P/4K3 w - - 0 1"
+        outposts = [
+            feature for feature in evaluate(outpost_fen)["features"]
+            if feature["type"] == "knight_outpost"
+        ]
+        self.assertTrue(any(
+            feature["side"] == "white" and feature["square"] == "d5"
+            and feature["defenders"] == 1
+            for feature in outposts
+        ))
+
+        rook_fen = "4k2r/4p2p/8/8/8/8/4P2P/R3K3 w Q - 0 1"
+        open_files = [
+            feature for feature in evaluate(rook_fen)["features"]
+            if feature["type"] == "rook_open_file"
+        ]
+        self.assertTrue(any(
+            feature["side"] == "white" and feature["square"] == "a1"
+            for feature in open_files
+        ))
+
+    def test_feature_schema(self):
+        for name, fen in POSITIONS.items():
+            with self.subTest(position=name):
+                report = evaluate(fen)
+                for feature in report["features"]:
+                    self.assertIn(feature["side"], SIDES)
+                    self.assertIn(feature["type"], {
+                        "knight_outpost", "bishop_outpost", "rook_open_file",
+                        "bishop_pair", "knight_mobility", "bishop_mobility",
+                        "rook_mobility", "queen_mobility",
+                    })
+                    self.assertEqual(
+                        set(feature["contribution"]), set(PHASES)
+                    )
+
     def test_side_to_move_reverses_static_score(self):
         # A static evaluation should change sign if only the turn changes.
         # Avoid positions where special rules depend on the side to move.
